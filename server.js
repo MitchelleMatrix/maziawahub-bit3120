@@ -7,11 +7,9 @@ const app = express();
 const deliveryRoutes = require('./routes/deliveryRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 
-app.use(express.json());
-
 app.get('/health', (req, res) => {
     res.status(200).json({
-        status: 'MaziwaHub API is running!'
+        status: 'ok'
     });
 });
 
