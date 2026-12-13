@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MaziwaHub | Elgon Valley Farmer Portal</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f4f7f5;
+      color: #1f2937;
+      max-width: 820px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+    }
+    header {
+      background: #14532d;
+      color: #fff;
+      padding: 1.25rem 1.5rem;
+      border-radius: 8px;
+      margin-bottom: 1.25rem;
+    }
+    header h1 { margin: 0 0 0.25rem; font-size: 1.4rem; }
+    header p { margin: 0; font-size: 0.9rem; color: #dcfce7; }
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      background: #fff;
+      padding: 1rem;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      margin-bottom: 1rem;
+    }
+    input {
+      padding: 0.5rem 0.75rem;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 0.5rem 1rem;
+      background: #15803d;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+    .banner {
+      background: #ecfdf5;
+      border-left: 4px solid #15803d;
+      padding: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      border-radius: 4px;
+      display: none;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #fff;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    th, td {
+      padding: 0.75rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid #e5e7eb;
+    }
+    th { background: #f9fafb; font-weight: 600; }
+    .pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 1rem;
+    }
+    .error { color: #b91c1c; font-weight: 500; margin-bottom: 0.75rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>MaziwaHub Farmer Portal</h1>
+    <p>Elgon Valley Dairy Cooperative · Bungoma County</p>
+  </header>
+
+  <div class="controls">
+    <input type="number" id="farmerIdInput" value="1" placeholder="Farmer ID (e.g. 1)" />
+    <input type="text" id="tokenInput" placeholder="Paste JWT Bearer Token" style="flex: 1;" />
+    <button onclick="resetAndLoad()">Load Deliveries</button>
+  </div>
+
+  <div id="errorBox" class="error"></div>
+  <div id="farmerBanner" class="banner"></div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Delivery ID</th>
+        <th>Delivery Date</th>
+        <th>Litres</th>
+        <th>Rate (KES)</th>
+        <th>Amount (KES)</th>
+      </tr>
+    </thead>
+    <tbody id="deliveriesBody">
+      <tr><td colspan="5">Enter Farmer ID and token, then click "Load Deliveries".</td></tr>
+    </tbody>
+  </table>
+
+  <div class="pagination">
+    <button id="prevBtn" onclick="changePage(-1)" disabled>Previous</button>
+    <span id="pageIndicator">Page 1 of 1</span>
+    <button id="nextBtn" onclick="changePage(1)" disabled>Next</button>
+  </div>
+
+  <script>
+    const API_BASE = 'http://localhost:3000/api';
+    const LIMIT = 5;
+    let currentPage = 1;
+    let totalPages = 1;
+
+    function resetAndLoad() {
+      currentPage = 1;
+      fetchDeliveries();
+    }
+
+    function changePage(delta) {
+      currentPage += delta;
+      fetchDeliveries();
+    }
+
+    async function fetchDeliveries() {
+      const farmerId = document.getElementById('farmerIdInput').value.trim();
+      const token = document.getElementById('tokenInput').value.trim();
+      const errorBox = document.getElementById('errorBox');
+      const banner = document.getElementById('farmerBanner');
+      const tbody = document.getElementById('deliveriesBody');
+
+      errorBox.textContent = '';
+
+      try {
+        const res = await fetch(
+          `${API_BASE}/farmers/${encodeURIComponent(farmerId)}/deliveries?page=${currentPage}&limit=${LIMIT}`,
+          {
+            method: 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            }
+          }
+        );
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.message || `Error ${res.status}`);
+        }
+
+        const name = data.farmer.farmer_name || data.farmer.name || `Farmer #${farmerId}`;
+        const phone = data.farmer.phone || 'N/A';
+        banner.style.display = 'block';
+        banner.textContent = `Farmer: ${name} (ID: ${farmerId}) | Phone: ${phone} | Total Deliveries: ${data.totalRecords}`;
+
+        tbody.innerHTML = '';
+        if (data.deliveries.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5">No milk deliveries found for this farmer.</td></tr>';
+        } else {
+          data.deliveries.forEach(item => {
+            const tr = document.createElement('tr');
+            const dateStr = item.delivery_date
+              ? new Date(item.delivery_date).toISOString().slice(0, 10)
+              : '-';
+            const rate = item.rate ?? 52;
+            const amount = item.amount ?? (Number(item.litres) * rate);
+
+            tr.innerHTML = `
+              <td>${item.delivery_id}</td>
+              <td>${dateStr}</td>
+              <td>${item.litres} L</td>
+              <td>${rate}</td>
+              <td><strong>${amount}</strong></td>
+            `;
+            tbody.appendChild(tr);
+          });
+        }
+
+        totalPages = data.totalPages || 1;
+        document.getElementById('pageIndicator').textContent = `Page ${data.page} of ${totalPages}`;
+        document.getElementById('prevBtn').disabled = data.page <= 1;
+        document.getElementById('nextBtn').disabled = data.page >= totalPages;
+      } catch (err) {
+        tbody.innerHTML = '<tr><td colspan="5">Failed to load deliveries.</td></tr>';
+        errorBox.textContent = `Error: ${err.message}`;
+      }
+    }
+  </script>
+</body>
+</html>
