@@ -60,4 +60,15 @@ router.post('/', authMiddleware, (req, res) => {
     );
 });
 
+const {
+    updateDeliveryLitres,
+    deleteDelivery
+  } = require('../controllers/farmerController');
+  
+  // Operation 4: Correct the litres on a delivery (PATCH /api/deliveries/:deliveryId)
+  router.patch('/:deliveryId', authMiddleware, updateDeliveryLitres);
+  
+  // Operation 5: Remove a delivery entered by mistake (DELETE /api/deliveries/:deliveryId)
+  router.delete('/:deliveryId', authMiddleware, deleteDelivery);
+
 module.exports = router;
