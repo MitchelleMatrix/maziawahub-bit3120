@@ -1,15 +1,18 @@
-
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 
-const storage = multer.diskStorage({
-    destination: (req, file, cb) => {
-        cb(null, path.join(__dirname, '../uploads'));
-    },
+// Make sure the uploads folder exists (important on Render after a fresh deploy)
+const uploadDir = path.join(__dirname, '../uploads');
+fs.mkdirSync(uploadDir, { recursive: true });
 
+const storage = multer.diskStorage({
+    destination: (req, file, cb) => cb(null, uploadDir),
+
+    // Ignore the user's filename: create our own random name
     filename: (req, file, cb) => {
         const extension = path.extname(file.originalname).toLowerCase();
         const uniqueName = `${crypto.randomUUID()}${extension}`;
@@ -17,6 +20,7 @@ const storage = multer.diskStorage({
     }
 });
 
+// Allowed MIME types and the extensions that must go with them
 const allowedTypes = {
     'application/pdf': ['.pdf'],
     'image/jpeg': ['.jpg', '.jpeg'],
@@ -36,29 +40,23 @@ const fileFilter = (req, file, cb) => {
 
 const upload = multer({
     storage: storage,
-    limits: {
-        fileSize: 2 * 1024 * 1024
-    },
+    limits: { fileSize: 2 * 1024 * 1024 }, // 2 MB
     fileFilter: fileFilter
 });
 
 router.post('/certificate', (req, res, next) => {
     upload.single('certificate')(req, res, (err) => {
         if (err) {
-            return res.status(400).json({
-                message: err.code === 'LIMIT_FILE_SIZE'
-                    ? 'File must not exceed 2 MB.'
-                    : err.message
-            });
+            if (err.code === 'LIMIT_FILE_SIZE') {
+                return res.status(413).json({ message: 'File must not exceed 2 MB.' });
+            }
+            return res.status(400).json({ message: err.message });
         }
-
         next();
     });
 }, (req, res) => {
     if (!req.file) {
-        return res.status(400).json({
-            message: 'Please upload a certificate.'
-        });
+        return res.status(400).json({ message: 'Please upload a certificate.' });
     }
 
     res.status(201).json({
